@@ -960,7 +960,13 @@ const wifi_driver_info_t  driver_info = {
 #ifdef XLE_PORT // for Broadcom XLE
     "xle",
     "cfg80211",
+#ifdef _AYXE51BWL_PRODUCT_REQ_
+    // XE5: same physical XLE/WNXL11BWL board, renamed OEM model identity -
+    // report it via WPS/UPnP too since this string is client-visible.
+    {"Xfinity Wireless Gateway","SKY","XLE","AYXE51BWL","Model Description","Model URL","267","WPS Access Point","Manufacturer URL"},
+#else
     {"Xfinity Wireless Gateway","SKY","XLE","WNXL11BWL","Model Description","Model URL","267","WPS Access Point","Manufacturer URL"},
+#endif
     platform_pre_init,
     platform_post_init,
     platform_set_radio,
