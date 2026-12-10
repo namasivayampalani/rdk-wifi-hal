@@ -175,7 +175,27 @@ static wifi_interface_name_idex_map_t static_interface_index_map[] = {
     {0, 1,  "wlan3",   "",   "brlan1",    0, 15,     "mesh_sta_5g"},   
 #endif
 
-#ifdef XLE_PORT // for Broadcom XLE
+// XE5: _XE5_PRODUCT_REQ_ table - the HAL only knows the real Broadcom kernel
+// netdev names (wlN.M / wlN). The DT/XB10-style cloud names (home-ap-24,
+// bhaul-ap-24, bhaul-sta-24, ...) live in OneWifi's wifi_ovsdb_translator.c
+// (cloud_vif_map[]) and are joined to these rows through vap_name. XE5 has
+// two radios only (wl0 = 2.4G, wl1 = 5G); wl2 and 6G are not used.
+// phy_index values below are the kernel order seen on the board; they are
+// refreshed at runtime from /sys/class/net/wlN/phy80211, so the
+// hard-coded numbers are only a fallback.
+#if defined(_XE5_PRODUCT_REQ_)
+    { 1, 0,  "wl0.1", "", "br-home",  100,   0,  "private_ssid_2g" },
+    { 2, 1,  "wl1.1", "", "br-home",  100,   1,  "private_ssid_5g" },
+    { 1, 0,  "wl0.7", "", "",           0,  12,  "mesh_backhaul_2g" },
+    { 2, 1,  "wl1.7", "", "",           0,  13,  "mesh_backhaul_5g" },
+    { 1, 0,  "wl0",   "", "",           0,  14,  "mesh_sta_2g" },
+    { 2, 1,  "wl1",   "", "",           0,  15,  "mesh_sta_5g" },
+#endif
+
+// XE5: excluded when _XE5_PRODUCT_REQ_ is also defined - XE5 uses ONLY the
+// _XE5_PRODUCT_REQ_ table above (2 radios, wl0/wl1); the iot/hotspot/lnf VAP
+// types and the wl2 (5GH/6G) entries of this XLE_PORT block are not used.
+#if defined(XLE_PORT) && !defined(_XE5_PRODUCT_REQ_) // for Broadcom XLE
 
 #if defined(XLE_3_RADIO_SUPPORT) && defined(XLE_BCM_SDK_504L04P3)
     {1, 0,  "wl0.1",   "",  "brlan0",  100,    0,      "private_ssid_2g"},
@@ -419,7 +439,13 @@ static radio_interface_mapping_t *l_radio_interface_map = NULL;
 #else
 static const radio_interface_mapping_t *l_radio_interface_map;
 static unsigned int l_radio_interface_map_size;
+#if defined(_XE5_PRODUCT_REQ_)
+/* XE5 refreshes phy_index at runtime (remap_radio_phy_index()), so the table
+ * must live in writable memory. */
+static radio_interface_mapping_t static_radio_interface_map[] = {
+#else
 static const radio_interface_mapping_t static_radio_interface_map[] = {
+#endif
 #if defined(TCXB7_PORT) || defined(SKYSR213_PORT) || defined(TCHCBRV2_PORT)
     { 0, 0, "radio1", "wl0"},
     { 1, 1, "radio2", "wl1"},
@@ -436,7 +462,16 @@ static const radio_interface_mapping_t static_radio_interface_map[] = {
     { 0, 2, "radio3", "mld6" },
 #endif
 
-#if defined(XLE_PORT)
+// XE5: _XE5_PRODUCT_REQ_ radio map - two radios, real wl0/wl1 names, no
+// wl2 / 6G. phy_index is refreshed at runtime (remap_radio_phy_index()).
+#if defined(_XE5_PRODUCT_REQ_)
+    { 1, 0, "radio1", "wl0" },
+    { 2, 1, "radio2", "wl1" },
+#endif
+
+// XE5: excluded when _XE5_PRODUCT_REQ_ is also defined - the 3-radio XLE
+// entries (incl. wl2) must not be mixed with the 2-radio XE5 block above.
+#if defined(XLE_PORT) && !defined(_XE5_PRODUCT_REQ_)
     { 0, 0, "radio1", "wl0" },
     { 1, 1, "radio2", "wl1" },
     { 2, 2, "radio3", "wl2"},
@@ -3240,8 +3275,14 @@ static int find_country_code_match(const char *const cc[], const char *const cou
 
     return RETURN_ERR;
 }
-#ifdef RDKB_ONE_WIFI_PROD
+#if defined(RDKB_ONE_WIFI_PROD) || defined(_XE5_PRODUCT_REQ_)
 
+#if defined(_XE5_PRODUCT_REQ_)
+/* XE5 has two radios (wl0, wl1); wl2 is not used. Do not wait for it. */
+#define REMAP_NUM_RADIOS 2
+#else
+#define REMAP_NUM_RADIOS MAX_NUM_RADIOS
+#endif
 
 static void remap_phy_index(wifi_interface_name_idex_map_t *map, int map_size, const int *pcie_index, int pcie_size)
 {
@@ -3269,6 +3310,30 @@ static void remap_phy_index(wifi_interface_name_idex_map_t *map, int map_size, c
     }
 }
 
+#if defined(_XE5_PRODUCT_REQ_)
+static void remap_radio_phy_index(const int *pcie_index, int pcie_size)
+{
+    radio_interface_mapping_t *map = (radio_interface_mapping_t *)l_radio_interface_map;
+    unsigned int i;
+
+    if (map == NULL) {
+        return;
+    }
+    for (i = 0; i < l_radio_interface_map_size; ++i) {
+        const char *p = map[i].interface_name;
+        int idx;
+
+        if (strncmp(p, "wl", 2) != 0 || !isdigit((unsigned char)p[2])) {
+            continue;
+        }
+        idx = p[2] - '0';
+        if (idx >= 0 && idx < pcie_size && pcie_index[idx] != -1) {
+            map[i].phy_index = pcie_index[idx];
+        }
+    }
+}
+#endif /* _XE5_PRODUCT_REQ_ */
+
 void remap_wifi_interface_name_index_map() {
     /*
      * Determine which kernel phy number is assigned to each wlN base interface
@@ -3291,7 +3356,7 @@ void remap_wifi_interface_name_index_map() {
         int i;
         bool all_found = true;
 
-        for (i = 0; i < MAX_NUM_RADIOS; i++) {
+        for (i = 0; i < REMAP_NUM_RADIOS; i++) {
             char sysfs_path[64];
             char phy_name[32];
             int kern_phy;
@@ -3324,13 +3389,16 @@ void remap_wifi_interface_name_index_map() {
 
         if (all_found) {
             remap_phy_index(interface_index_map, interface_index_map_size,
-                            pcie_index, MAX_NUM_RADIOS);
+                            pcie_index, REMAP_NUM_RADIOS);
+#if defined(_XE5_PRODUCT_REQ_)
+            remap_radio_phy_index(pcie_index, REMAP_NUM_RADIOS);
+#endif
             wifi_hal_dbg_print("%s:%d: phy remap complete\n", __func__, __LINE__);
             return;
         }
 
         /* Log which base interfaces are still missing */
-        for (i = 0; i < MAX_NUM_RADIOS; i++) {
+        for (i = 0; i < REMAP_NUM_RADIOS; i++) {
             if (pcie_index[i] == -1) {
                 wifi_hal_error_print(
                     "%s:%d: wl%d not yet visible in sysfs, retrying (%d left)\n",
@@ -3345,7 +3413,7 @@ void remap_wifi_interface_name_index_map() {
         __func__, __LINE__);
 }
 
-#endif /* RDKB_ONE_WIFI_PROD */
+#endif /* RDKB_ONE_WIFI_PROD || _XE5_PRODUCT_REQ_ */
 
 int get_wifi_op_class_info(wifi_countrycode_type_t country_code, wifi_country_radio_op_class_t *op_classes)
 {

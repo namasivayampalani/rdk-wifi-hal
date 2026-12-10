@@ -1565,9 +1565,9 @@ static inline enum nl80211_iftype wpa_driver_nl80211_if_type(enum wpa_driver_if_
     }
 }
 int wifi_drv_set_supp_port(void *priv, int authorized);
-#ifdef RDKB_ONE_WIFI_PROD
+#if defined(RDKB_ONE_WIFI_PROD) || defined(_XE5_PRODUCT_REQ_)
 void remap_wifi_interface_name_index_map();
-#endif /* RDKB_ONE_WIFI_PROD */
+#endif /* RDKB_ONE_WIFI_PROD || _XE5_PRODUCT_REQ_ */
 
 char *wifi_hal_get_mld_name_by_interface_name(char *ifname);
 char *wifi_hal_get_interface_name(wifi_interface_info_t *interface);

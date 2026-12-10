@@ -76,7 +76,7 @@ static void set_wl_runtime_configs(const wifi_vap_info_map_t *vap_map)
     int radio_index = 0;
     int vap_index = 0;
     char sys_cmd[128] = { 0 };
-    char interface_name[8] = { 0 };
+    char interface_name[32] = { 0 };
     wifi_vap_info_t *vap = NULL;
     int no_of_elems = sizeof(g_wl_runtime_params) / sizeof(wl_runtime_params_t);
 
@@ -295,7 +295,7 @@ static int platform_set_hostap_ctrl(wifi_radio_info_t *radio, uint vap_index, in
 {
     int assoc_ctrl, curr_assoc_ctrl;
     char buf[128] = { 0 };
-    char interface_name[8] = { 0 };
+    char interface_name[32] = { 0 };
     struct maclist *maclist = (struct maclist *)buf;
 
     if (get_interface_name_from_vap_index(vap_index, interface_name) != RETURN_OK) {
@@ -431,7 +431,7 @@ int nvram_get_current_security_mode(wifi_security_modes_t *security_mode,int vap
 int nvram_get_default_password(char *l_password, int vap_index)
 {
     char nvram_name[NVRAM_NAME_SIZE];
-    char interface_name[8];
+    char interface_name[32];
     int len;
     char *key_passphrase;
 
@@ -554,7 +554,7 @@ int nvram_get_current_password(char *l_password, int vap_index)
 int nvram_get_current_ssid(char *l_ssid, int vap_index)
 {
     char nvram_name[NVRAM_NAME_SIZE];
-    char interface_name[8];
+    char interface_name[32];
     int len;
     char *ssid;
 
@@ -582,7 +582,7 @@ int nvram_get_current_ssid(char *l_ssid, int vap_index)
 
 int platform_pre_create_vap(wifi_radio_index_t index, wifi_vap_info_map_t *map)
 {
-    char interface_name[10];
+    char interface_name[32];
     char param[128];
     wifi_vap_info_t *vap;
     unsigned int vap_itr = 0;
